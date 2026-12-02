@@ -1,0 +1,115 @@
+# PRACTICAL 7
+ # Bayesian Network for Diagnosis - built and queried using pgmpy
+ # ================================================================
+ from pgmpy.models import DiscreteBayesianNetwork
+ from pgmpy.factors.discrete import TabularCPD
+ from pgmpy.inference import VariableElimination
+ # ----------------------------------------------------------------
+ # Network structure:
+ # Flu -> Fever
+ # Flu -> Fatigue
+ # Cold -> Cough
+ # Cold -> Fever
+ # A patient's Fever can be caused by Flu and/or Cold; Fatigue by Flu;
+ # Cough by Cold.
+ # ----------------------------------------------------------------
+ model = DiscreteBayesianNetwork([
+ ("Flu", "Fever"),
+ ("Flu", "Fatigue"),
+ ("Cold", "Cough"),
+ ("Cold", "Fever"),
+ ])
+ cpd_flu = TabularCPD(variable="Flu", variable_card=2, values=[[0.90], [0.10]])
+ cpd_cold = TabularCPD(variable="Cold", variable_card=2, values=[[0.80], [0.20]])
+ cpd_fatigue = TabularCPD(
+ variable="Fatigue", variable_card=2,
+ values=[[0.90, 0.20],
+ [0.10, 0.80]],
+evidence=["Flu"], evidence_card=[2],
+ )
+ cpd_cough = TabularCPD(
+ variable="Cough", variable_card=2,
+ values=[[0.85, 0.30],
+ [0.15, 0.70]],
+ evidence=["Cold"], evidence_card=[2],
+ )
+ # Fever depends on both Flu and Cold: P(Fever=1 | Flu, Cold)
+ cpd_fever = TabularCPD(
+ variable="Fever", variable_card=2,
+ values=[
+ [0.95, 0.20, 0.30, 0.02], # Fever = 0 (no)
+ [0.05, 0.80, 0.70, 0.98], # Fever = 1 (yes)
+ ],
+ evidence=["Flu", "Cold"], evidence_card=[2, 2],
+ )
+ model.add_cpds(cpd_flu, cpd_cold, cpd_fatigue, cpd_cough, cpd_fever)
+ assert model.check_model()
+ print("=" * 65)
+ print(" BAYESIAN NETWORK FOR DIAGNOSIS (built with pgmpy)")
+ print("=" * 65)
+ print("\nNetwork edges:")
+ for edge in model.edges():
+ print(f" {edge[0]} --> {edge[1]}")
+ infer = VariableElimination(model)
+ print("\n" + "-" * 65)
+ print("QUERY 1 : P(Flu | Fever = yes, Cough = yes)")
+ q1 = infer.query(variables=["Flu"], evidence={"Fever": 1, "Cough": 1}, show_progress=False)
+ print(q1)
+ print("-" * 65)
+ print("QUERY 2 : P(Cold | Fever = yes, Fatigue = no)")
+ q2 = infer.query(variables=["Cold"], evidence={"Fever": 1, "Fatigue": 0}, 
+show_progress=False)
+ print(q2)
+ print("-" * 65)
+ print("QUERY 3 : P(Fever) -- marginal, no evidence")
+ q3 = infer.query(variables=["Fever"], show_progress=False)
+ print(q3)
+ print("-" * 65)
+ print("QUERY 4 : Most probable Flu/Cold given Fever=yes, Fatigue=yes, Cough=no")
+ map_result = infer.map_query(
+ variables=["Flu", "Cold"],
+ evidence={"Fever": 1, "Fatigue": 1, "Cough": 0},
+ show_progress=False,
+ )
+ print(map_result)
+ print("=" * 65)
+OUTPUT:
+=================================================================
+ BAYESIAN NETWORK FOR DIAGNOSIS (built with pgmpy)
+ =================================================================
+ Network edges:
+ Flu --> Fever
+ Flu --> Fatigue
+ Cold --> Cough
+ Cold --> Fever
+ -----------------------------------------------------------------
+ QUERY 1 : P(Flu | Fever = yes, Cough = yes)
+ +--------+------------+
+ | Flu | phi(Flu) |
+ +========+============+
+ | Flu(0) | 0.8276 |
+ +--------+------------+
+ | Flu(1) | 0.1724 |
+ +--------+------------+
+ -----------------------------------------------------------------
+ QUERY 2 : P(Cold | Fever = yes, Fatigue = no)
+ +---------+-------------+
+ | Cold | phi(Cold) |
+ +=========+=============+
+ | Cold(0) | 0.2462 |
++---------+-------------+
+ | Cold(1) | 0.7538 |
+ +---------+-------------+
+ -----------------------------------------------------------------
+ QUERY 3 : P(Fever) -- marginal, no evidence
+ +----------+--------------+
+ | Fever | phi(Fever) |
+ +==========+==============+
+ | Fever(0) | 0.7444 |
+ +----------+--------------+
+ | Fever(1) | 0.2556 |
+ +----------+--------------+
+ -----------------------------------------------------------------
+ QUERY 4 : Most probable Flu/Cold given Fever=yes, Fatigue=yes, Cough=no
+ {'Flu': 1, 'Cold': 0}
+ =================================================================
